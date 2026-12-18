@@ -1,8 +1,11 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const fmt$=v=>v==null||!isFinite(v)?"—":Math.abs(v)>=1000?"$"+v.toLocaleString(undefined,{maximumFractionDigits:0}):
- Math.abs(v)>=1?"$"+v.toFixed(2):Math.abs(v)>=0.01?"$"+v.toFixed(4):"$"+Number(v).toPrecision(3);
+let CUR="$",CURDEC=null;
+const fmt$=v=>{if(v==null||!isFinite(v))return"—";
+ if(CURDEC!=null)return CUR+v.toLocaleString(undefined,{minimumFractionDigits:CURDEC,maximumFractionDigits:CURDEC});
+ return Math.abs(v)>=1000?CUR+v.toLocaleString(undefined,{maximumFractionDigits:0}):
+ Math.abs(v)>=1?CUR+v.toFixed(2):Math.abs(v)>=0.01?CUR+v.toFixed(4):CUR+Number(v).toPrecision(3);};
 const fmtP=v=>v==null||!isFinite(v)?"—":Math.abs(v)>=1000?v.toLocaleString(undefined,{maximumFractionDigits:1}):
  Math.abs(v)>=1?v.toFixed(3):Math.abs(v)>=0.001?v.toFixed(5):Number(v).toPrecision(3);
 const fmtBig=v=>v==null||!isFinite(v)?"—":"$"+Intl.NumberFormat(undefined,{notation:"compact",maximumFractionDigits:2}).format(v);
@@ -147,6 +150,14 @@ function atrArr(cd,p=14){const tr=cd.map((c,i)=>i===0?c.high-c.low:
 
 /* ================= coin page ================= */
 async function fetchCandles(c,tf){
+  if(c._stock){
+    const range=stockRange,interval=range==="5y"?"1wk":"1d";
+    const d=await fetchJSON(`${DATA_API}/chart?symbol=${encodeURIComponent(c.symbol)}&range=${range}&interval=${interval}`);
+    if(!d.candles||d.candles.length<15)throw new Error("short");
+    chartSrc=`Yahoo Finance via TradeLens proxy · ${c.symbol} · ${range} ${interval==="1wk"?"weekly":"daily"} · ${d.candles.length} candles · delayed ~15m`;
+    if(d.meta)Object.assign(c._meta||(c._meta={}),d.meta);
+    return d.candles;
+  }
   const sym=c.symbol.toUpperCase()+"USDT";
   try{
     const k=await fetchJSON(`https://data-api.binance.vision/api/v3/klines?symbol=${sym}&interval=${tf}&limit=500`);
@@ -318,19 +329,37 @@ function renderAction(a,c){
     kpi("ATR ("+timeframe+")",fmt$(a.atr),"typical candle range")+
     kpi("Support",fmt$(a.support),((a.price/a.support-1)*100).toFixed(1)+"% below price")+
     kpi("Resistance",fmt$(a.resistance),((a.resistance/a.price-1)*100).toFixed(1)+"% above price")+
-    kpi("Composite score",(c._score??"—")+"/100","screener attention rank")+
-    kpi("From ATH",pct(c.ath_change_percentage),"ATH "+fmt$(c.ath));
+    kpi(c._stock?"Momentum score":"Composite score",(c._score??"—")+"/100","screener attention rank")+
+    kpi(c._stock?"From 52w high":"From ATH",pct(c.ath_change_percentage),(c._stock?"52w high ":"ATH ")+fmt$(c.ath));
   window._lastAction=a;
+}
+function setTfButtons(stock){
+  const opts=stock?[["1mo","1M"],["3mo","3M"],["6mo","6M"],["1y","1Y"],["5y","5Y"]]
+                  :[["15m","15m"],["1h","1H"],["4h","4H"],["1d","1D"]];
+  const active=stock?stockRange:timeframe;
+  $("tfGroup").innerHTML=opts.map(o=>`<button data-tf="${o[0]}" class="${o[0]===active?"on":""}">${o[1]}</button>`).join("");
 }
 async function openCoin(c){
   current=c;
-  $("viewHome").hidden=true;$("viewCoin").hidden=false;window.scrollTo(0,0);
+  CUR=c._stock?curPrefix(c.symbol):"$";CURDEC=c._stock?curDecimals(c.symbol):null;
+  setTfButtons(!!c._stock);
+  if(c._stock)timeframe=stockRange+(stockRange==="5y"?" weekly":" daily");
+  $("viewHome").hidden=true;$("viewStocks").hidden=true;$("viewCoin").hidden=false;window.scrollTo(0,0);
   document.title=`${c.symbol.toUpperCase()} ${fmt$(c.current_price)} — TradeLens`;
-  $("cImg").src=c.image||"";$("cName").textContent=`${c.name} (${c.symbol.toUpperCase()})`;
-  $("cPair").textContent=`${c.symbol.toUpperCase()}/USDT · rank #${c.market_cap_rank}`;
+  $("cImg").style.display=c.image?"":"none";$("cImg").src=c.image||"";
+  $("cName").textContent=`${c.name} (${c.symbol.toUpperCase()})`;
+  $("cPair").textContent=c._stock
+    ?`${c._meta?.exchange||c._region} · ${c._meta?.currency||""} · delayed ~15m`
+    :`${c.symbol.toUpperCase()}/USDT · rank #${c.market_cap_rank}`;
   $("cPrice").textContent=fmt$(c.current_price);
-  $("cChange").innerHTML=pct(c.price_change_percentage_24h)+" 24h";
-  $("cStats").innerHTML=`
+  $("cChange").innerHTML=pct(c.price_change_percentage_24h)+(c._stock?" today":" 24h");
+  $("cStats").innerHTML=c._stock?`
+    <div><span>Day high / low</span><b>${fmtP(c.high_24h)} / ${fmtP(c.low_24h)}</b></div>
+    <div><span>Volume</span><b>${c.total_volume?Intl.NumberFormat(undefined,{notation:"compact",maximumFractionDigits:2}).format(c.total_volume):"—"}</b></div>
+    <div><span>52w high / low</span><b>${fmtP(c.ath)} / ${fmtP(c._meta?.fiftyTwoWeekLow)}</b></div>
+    <div><span>From 52w high</span><b>${pct(c.ath_change_percentage)}</b></div>
+    <div><span>Score</span><b>${c._score??"—"}/100</b></div>`
+  :`
     <div><span>Market cap</span><b>${fmtBig(c.market_cap)}</b></div>
     <div><span>Volume 24h</span><b>${fmtBig(c.total_volume)}</b></div>
     <div><span>24h high / low</span><b>${fmtP(c.high_24h)} / ${fmtP(c.low_24h)}</b></div>
@@ -362,7 +391,9 @@ async function loadCoinChart(){
 }
 $("tfGroup").addEventListener("click",e=>{
   const b=e.target.closest("[data-tf]");if(!b)return;
-  timeframe=b.dataset.tf;
+  if(current&&current._stock){stockRange=b.dataset.tf;
+    timeframe=stockRange+(stockRange==="5y"?" weekly":" daily");}
+  else timeframe=b.dataset.tf;
   document.querySelectorAll("#tfGroup button").forEach(x=>x.classList.toggle("on",x===b));
   loadCoinChart();
 });
@@ -377,15 +408,31 @@ $("cStar").onclick=()=>{if(!current)return;
   localStorage.setItem("tl-watch",JSON.stringify([...watch]));
   $("cStar").classList.toggle("on",watch.has(current.id));};
 $("fillCalc").onclick=()=>{location.hash="#/";setTimeout(()=>$("tools").scrollIntoView({behavior:"smooth"}),60);};
+document.querySelector('.back').addEventListener("click",e=>{
+  if(current&&current._stock){e.preventDefault();location.hash="#/stocks";}});
 $("alertSet").onclick=()=>{
   if(!current)return;const p=parseFloat($("alertPrice").value);
   if(!p){$("alertMsg").textContent="Enter a price first.";return;}
-  alerts.push({id:current.id,sym:current.symbol.toUpperCase(),dir:$("alertDir").value,price:p});
+  alerts.push({id:current.id,sym:current.symbol.toUpperCase(),stock:!!current._stock,dir:$("alertDir").value,price:p});
   $("alertMsg").textContent=`Alert set: ${current.symbol.toUpperCase()} ${$("alertDir").value} ${fmt$(p)} (checked on refresh while this tab is open).`;
   if("Notification"in window&&Notification.permission==="default")Notification.requestPermission();
 };
-function checkAlerts(){
-  alerts=alerts.filter(a=>{const c=coins.find(x=>x.id===a.id);if(!c)return true;
+async function checkAlerts(){
+  const stockAlerts=alerts.filter(a=>a.stock);
+  if(stockAlerts.length){
+    try{
+      const d=await fetchJSON(`${DATA_API}/quote?symbols=${encodeURIComponent(stockAlerts.map(a=>a.sym).join(","))}`);
+      const bySym={};(d.quotes||[]).forEach(q=>bySym[q.symbol]=q.price);
+      alerts=alerts.filter(a=>{if(!a.stock)return true;
+        const px=bySym[a.sym];if(px==null)return true;
+        const hit=a.dir==="above"?px>=a.price:px<=a.price;
+        if(hit){const msg=`TradeLens alert: ${a.sym} is ${px} (${a.dir} ${a.price})`;
+          if("Notification"in window&&Notification.permission==="granted")new Notification(msg);alert(msg);}
+        return !hit;});
+    }catch(e){}
+  }
+  alerts=alerts.filter(a=>{if(a.stock)return true;
+    const c=coins.find(x=>x.id===a.id);if(!c)return true;
     const hit=a.dir==="above"?c.current_price>=a.price:c.current_price<=a.price;
     if(hit){const msg=`TradeLens alert: ${a.sym} is ${fmt$(c.current_price)} (${a.dir} ${fmt$(a.price)})`;
       if("Notification"in window&&Notification.permission==="granted")new Notification(msg);alert(msg);}
@@ -506,10 +553,155 @@ document.querySelectorAll("[data-nav]").forEach(a=>a.addEventListener("click",e=
   setTimeout(()=>$(a.dataset.nav).scrollIntoView({behavior:"smooth"}),60);
 }));
 
+/* ================= stocks (US / global / IDX via Worker proxy) =================
+   Yahoo Finance sends no CORS headers, so quotes/candles come through our own
+   Cloudflare Worker (tradelens-data) which fetches Yahoo server-side and
+   re-serves JSON with CORS + cache. Quotes delayed ~15 min. */
+const DATA_API="https://tradelens-data.magiccosmos765.workers.dev";
+let stockRange="6mo",stockQuotes={},stocksLoadedAt=0;
+const STOCKS=[
+ // US mega-caps
+ ["AAPL","Apple","US"],["MSFT","Microsoft","US"],["NVDA","NVIDIA","US"],["AMZN","Amazon","US"],
+ ["GOOGL","Alphabet","US"],["META","Meta","US"],["TSLA","Tesla","US"],["AVGO","Broadcom","US"],
+ ["BRK-B","Berkshire Hathaway","US"],["JPM","JPMorgan","US"],["V","Visa","US"],["MA","Mastercard","US"],
+ ["UNH","UnitedHealth","US"],["XOM","Exxon Mobil","US"],["LLY","Eli Lilly","US"],["WMT","Walmart","US"],
+ ["PG","Procter & Gamble","US"],["JNJ","Johnson & Johnson","US"],["COST","Costco","US"],["NFLX","Netflix","US"],
+ ["AMD","AMD","US"],["CRM","Salesforce","US"],["ORCL","Oracle","US"],["BAC","Bank of America","US"],
+ ["KO","Coca-Cola","US"],["MCD","McDonald's","US"],
+ // Global
+ ["TSM","TSMC (ADR)","Global"],["ASML","ASML (ADR)","Global"],["NVO","Novo Nordisk (ADR)","Global"],
+ ["SHEL","Shell (ADR)","Global"],["AZN","AstraZeneca (ADR)","Global"],
+ ["7203.T","Toyota (Tokyo)","Global"],["9984.T","SoftBank (Tokyo)","Global"],
+ ["0700.HK","Tencent (HK)","Global"],["9988.HK","Alibaba (HK)","Global"],
+ ["005930.KS","Samsung Electronics","Global"],["ASML.AS","ASML (Amsterdam)","Global"],
+ ["SAP.DE","SAP (Frankfurt)","Global"],["MC.PA","LVMH (Paris)","Global"],
+ ["NESN.SW","Nestlé (Zurich)","Global"],["HSBA.L","HSBC (London)","Global"],
+ ["BHP.AX","BHP (Sydney)","Global"],["RELIANCE.NS","Reliance (India)","Global"],["TCS.NS","TCS (India)","Global"],
+ // Indonesia IDX
+ ["BBCA.JK","Bank Central Asia","IDX"],["BBRI.JK","Bank Rakyat Indonesia","IDX"],
+ ["BMRI.JK","Bank Mandiri","IDX"],["BBNI.JK","Bank Negara Indonesia","IDX"],
+ ["TLKM.JK","Telkom Indonesia","IDX"],["ASII.JK","Astra International","IDX"],
+ ["GOTO.JK","GoTo Gojek Tokopedia","IDX"],["ADRO.JK","Adaro Energy","IDX"],
+ // Indices
+ ["^GSPC","S&P 500","Index"],["^IXIC","Nasdaq Composite","Index"],["^DJI","Dow Jones","Index"],
+ ["^JKSE","IHSG (Jakarta)","Index"],["^N225","Nikkei 225","Index"],["^HSI","Hang Seng","Index"],
+ ["^FTSE","FTSE 100","Index"],["^GDAXI","DAX (Frankfurt)","Index"],
+];
+function curPrefix(sym){
+  if(sym.endsWith(".JK"))return"Rp";
+  if(sym.endsWith(".T"))return"¥";
+  if(sym.endsWith(".HK"))return"HK$";
+  if(sym.endsWith(".KS"))return"₩";
+  if(/\.(AS|DE|PA)$/.test(sym))return"€";
+  if(sym.endsWith(".SW"))return"CHF ";
+  if(sym.endsWith(".L"))return"p";
+  if(sym.endsWith(".AX"))return"A$";
+  if(sym.endsWith(".NS"))return"₹";
+  if(sym.startsWith("^"))return"";
+  return"$";
+}
+function curDecimals(sym){
+  return /\.(JK|T|KS)$/.test(sym)||sym.startsWith("^")?0:2;
+}
+function fmtStockPrice(sym,v){
+  if(v==null||!isFinite(v))return"—";
+  const dec=curDecimals(sym);
+  return curPrefix(sym)+v.toLocaleString(undefined,{minimumFractionDigits:dec,maximumFractionDigits:dec});
+}
+function stockScore(q){
+  return Math.round(clamp(50+(q.changePct||0)*3+(q.change5dPct||0)*1.2+(q.change1moPct||0)*0.7,0,100));
+}
+async function loadStocks(force){
+  if(!force&&stocksLoadedAt&&Date.now()-stocksLoadedAt<3*60*1000){renderStocks();return;}
+  try{
+    const syms=STOCKS.map(s=>s[0]).join(",");
+    const d=await fetchJSON(`${DATA_API}/quote?symbols=${encodeURIComponent(syms)}`);
+    stockQuotes={};
+    (d.quotes||[]).forEach(q=>stockQuotes[q.symbol]=q);
+    stocksLoadedAt=Date.now();
+    renderStocks();
+  }catch(e){
+    if(!Object.keys(stockQuotes).length)
+      $("stockRows").innerHTML='<tr><td colspan="9" class="dn">Stock data unavailable (proxy/Yahoo error). Wait a minute and press Refresh.</td></tr>';
+    else $("stockUpdated").textContent+=" · refresh failed, showing previous";
+  }
+}
+function renderStocks(){
+  $("stockUpdated").textContent="Updated "+new Date(stocksLoadedAt).toLocaleTimeString()+
+    " · delayed ~15m · Yahoo Finance via proxy";
+  const idx=STOCKS.filter(s=>s[2]==="Index"&&stockQuotes[s[0]]);
+  $("indexStats").innerHTML=idx.map(s=>{const q=stockQuotes[s[0]];
+    return `<div class="stat" data-stock="${esc(s[0])}" style="cursor:pointer"><span>${esc(s[1])}</span>
+      <b>${fmtStockPrice(s[0],q.price)}</b> ${pct(q.changePct)}</div>`;}).join("")||
+    '<div class="stat">Indices unavailable</div>';
+  const q0=$("stockSearch").value.trim().toLowerCase(),region=$("stockRegion").value,sort=$("stockSort").value;
+  let list=STOCKS.map((s,i)=>({sym:s[0],name:s[1],region:s[2],i,q:stockQuotes[s[0]]}))
+    .filter(x=>x.q)
+    .filter(x=>region==="all"||x.region===region)
+    .filter(x=>!q0||x.name.toLowerCase().includes(q0)||x.sym.toLowerCase().includes(q0));
+  list.forEach(x=>x._score=stockScore(x.q));
+  const key={list:(a,b)=>a.i-b.i,change:(a,b)=>(b.q.changePct||0)-(a.q.changePct||0),
+    change5:(a,b)=>(b.q.change5dPct||0)-(a.q.change5dPct||0),
+    change1mo:(a,b)=>(b.q.change1moPct||0)-(a.q.change1moPct||0),
+    score:(a,b)=>b._score-a._score}[sort];
+  list.sort(key);
+  $("stockRows").innerHTML=list.length?list.map(x=>`<tr data-stock="${esc(x.sym)}">
+    <td style="text-align:left"><b>${esc(x.sym)}</b></td>
+    <td style="text-align:left">${esc(x.name)}</td>
+    <td>${esc(x.region)}</td>
+    <td>${fmtStockPrice(x.sym,x.q.price)}</td>
+    <td>${pct(x.q.changePct)}</td><td>${pct(x.q.change5dPct)}</td><td>${pct(x.q.change1moPct)}</td>
+    <td>${spark(x.q.spark)}</td>
+    <td><span class="score ${x._score>=60?"":x._score>=40?"mid":"low"}">${x._score}</span></td>
+  </tr>`).join(""):'<tr><td colspan="9" class="muted">No stocks match.</td></tr>';
+  document.querySelectorAll("[data-stock]").forEach(el=>el.onclick=()=>{
+    location.hash="#/stock/"+encodeURIComponent(el.dataset.stock);});
+}
+["stockSearch","stockRegion","stockSort"].forEach(id=>$(id).addEventListener("input",renderStocks));
+$("stockRefresh").onclick=()=>loadStocks(true);
+
+async function openStock(sym){
+  sym=sym.toUpperCase();
+  const known=STOCKS.find(s=>s[0]===sym);
+  // header meta from 1y daily chart (also warms the candle cache)
+  let meta=null,quote=stockQuotes[sym]||null;
+  try{
+    const d=await fetchJSON(`${DATA_API}/chart?symbol=${encodeURIComponent(sym)}&range=1y&interval=1d`);
+    meta=d.meta;
+  }catch(e){}
+  if(!meta&&!quote){
+    $("viewHome").hidden=true;$("viewStocks").hidden=false;$("viewCoin").hidden=true;
+    $("stockRows").innerHTML=`<tr><td colspan="9" class="dn">No data for ${esc(sym)} (unknown ticker or Yahoo error).</td></tr>`;
+    return;
+  }
+  const price=meta?.price??quote?.price;
+  const prev=meta?.prevClose??quote?.prevClose;
+  const c={
+    _stock:true,_region:known?known[2]:"Stock",_meta:meta||{},
+    id:"stock:"+sym,symbol:sym,name:meta?.name||known?.[1]||sym,image:"",
+    current_price:price,
+    price_change_percentage_24h:quote?.changePct??(prev?((price/prev-1)*100):null),
+    market_cap:null,total_volume:meta?.volume??null,
+    high_24h:meta?.dayHigh??null,low_24h:meta?.dayLow??null,
+    ath:meta?.fiftyTwoWeekHigh??null,
+    ath_change_percentage:meta?.fiftyTwoWeekHigh?((price/meta.fiftyTwoWeekHigh-1)*100):null,
+    _score:quote?stockScore(quote):null,
+  };
+  openCoin(c);
+}
+
 /* ================= router ================= */
 async function route(){
   const h=location.hash||"#/";
   const coinMatch=h.match(/^#\/coin\/([^?]+)(?:\?id=([^&]+))?/);
+  const stockMatch=h.match(/^#\/stock\/(.+)$/);
+  if(h==="#/stocks"){
+    destroyCharts();current=null;CUR="$";CURDEC=null;
+    $("viewHome").hidden=true;$("viewCoin").hidden=true;$("viewStocks").hidden=false;
+    document.title="Stocks — US, Global & IDX Screener — TradeLens";
+    window.scrollTo(0,0);loadStocks(false);return;
+  }
+  if(stockMatch){openStock(decodeURIComponent(stockMatch[1]));return;}
   const caMatch=h.match(/^#\/ca\/(.+)$/);
   if(coinMatch){
     const sym=decodeURIComponent(coinMatch[1]).toUpperCase();
@@ -527,9 +719,9 @@ async function route(){
     location.hash="#/";return;
   }
   // home (incl. #/ca and #/ca/<addr>)
-  destroyCharts();current=null;
-  $("viewCoin").hidden=true;$("viewHome").hidden=false;
-  document.title="TradeLens — Crypto Analysis Terminal: Pro Charts, Indicators, Screener, CA Lookup";
+  destroyCharts();current=null;CUR="$";CURDEC=null;
+  $("viewCoin").hidden=true;$("viewStocks").hidden=true;$("viewHome").hidden=false;
+  document.title="TradeLens — Crypto & Stock Analysis Terminal: Pro Charts, Indicators, Screener, CA Lookup";
   if(h==="#/ca"){$("caPanel").scrollIntoView({behavior:"smooth"});$("caInput").focus();}
   if(caMatch){
     const addr=decodeURIComponent(caMatch[1]);

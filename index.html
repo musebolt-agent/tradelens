@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TradeLens — Crypto Analysis Terminal: Pro Charts, Indicators, Screener, CA Lookup</title>
-<meta name="description" content="Professional crypto analysis terminal: TradingView-style candlestick charts with EMA, SMA, RSI, MACD, Bollinger Bands and volume, a 500-asset screener, buy/sell zone analysis, and paste-a-contract-address token lookup via DexScreener.">
+<title>TradeLens — Crypto & Stock Analysis Terminal: Pro Charts, Indicators, Screener, CA Lookup</title>
+<meta name="description" content="Professional crypto and stock analysis terminal: TradingView-style candlestick charts with EMA, SMA, RSI, MACD, Bollinger Bands and volume, a 500-asset crypto screener, US/global/IDX stock screener, buy/sell zone analysis, and paste-a-contract-address token lookup.">
 <link rel="canonical" href="https://tradelens-bpq.pages.dev/">
 <meta property="og:title" content="TradeLens — Crypto Analysis Terminal">
 <meta property="og:description" content="Pro charts with indicators, 500-asset screener, action zones and CA lookup. Free, no signup. Not financial advice.">
@@ -18,7 +18,8 @@
 <header class="topbar">
   <a class="brand" href="#/"><span class="logo">◈</span> TradeLens <span class="brandsub">terminal</span></a>
   <nav>
-    <a href="#/">Screener</a>
+    <a href="#/">Crypto</a>
+    <a href="#/stocks">Stocks</a>
     <a href="#/ca">CA Lookup</a>
     <a href="#tools" data-nav="tools">Risk tools</a>
     <a href="#pricing" data-nav="pricing">Pro</a>
@@ -32,7 +33,7 @@
   <section class="hero">
     <div>
       <h1>Hundreds of assets. One terminal.<br>Analysis, not noise.</h1>
-      <p>Screen the <b>top 500 crypto assets</b>, open any coin into a professional chart with
+      <p>Screen the <b>top 500 crypto assets</b> and <b>US / global / IDX stocks</b>, open any asset into a professional chart with
       EMA / SMA / RSI / MACD / Bollinger / volume you toggle yourself, read the
       <b>buy / sell action zones</b>, or paste any contract address to inspect a token before you touch it.</p>
       <p class="disclaimer">⚠️ Educational analysis tool only — not financial advice, not a signal service,
@@ -125,7 +126,7 @@
     <h2>Free vs Pro</h2>
     <div class="grid two">
       <div class="card"><h3>Free — forever</h3><div class="price">$0</div>
-        <ul><li>500-asset screener + composite score</li>
+        <ul><li>500-asset crypto screener + US/global/IDX stocks</li>
         <li>Pro chart: EMA, SMA, RSI, MACD, Bollinger, volume</li>
         <li>Buy/sell action zones per coin</li>
         <li>CA lookup with liquidity red flags</li>
@@ -134,7 +135,7 @@
         <ul><li>Cloud alerts (email/Telegram) on RSI crosses, breakouts, zone entries</li>
         <li>RSI/MACD screener across all 500 assets, saved screens</li>
         <li>Backtest screen rules on historical data</li>
-        <li>Stock &amp; ETF screener (US/IDX)</li>
+        <li>Full-market stock screener (every US/IDX ticker) + fundamentals</li>
         <li>CSV export + API</li></ul>
         <a class="cta" href="mailto:musebolt.agent@tutamail.com?subject=TradeLens%20Pro%20waitlist">Join the Pro waitlist</a>
         <p class="muted small">No payment taken now. Pro sells tooling and alerts — never signals or profit promises.</p></div>
@@ -154,11 +155,61 @@
       <p>RSI &gt;70 stretched up, &lt;30 stretched down. MACD histogram &gt;0 = short momentum above long.
       Price above EMA50 = medium uptrend. Bollinger squeeze = volatility compression, often before a move.</p></details>
     <details><summary>Data sources &amp; limits</summary>
-      <p>CoinGecko (screener), Binance public klines (candles), DexScreener (CA lookup). Free APIs rate-limit
-      and prices can lag your exchange. Verify before acting.</p></details>
+      <p>Crypto: CoinGecko (screener), Binance public klines (candles), DexScreener (CA lookup).
+      Stocks: Yahoo Finance via our own Cloudflare Worker proxy (Yahoo sends no CORS headers, so a static
+      site cannot call it directly) — quotes are delayed ~15 minutes and cached. Free APIs rate-limit
+      and prices can lag your exchange/broker. Verify before acting.</p></details>
     <details><summary>Is this financial advice?</summary>
       <p>No. Educational analysis tool. Nothing here recommends buying or selling anything. Crypto and
       leverage can go to zero.</p></details>
+  </section>
+  </main>
+</div>
+
+
+<!-- ============ STOCKS ============ -->
+<div id="viewStocks" hidden>
+  <section class="hero">
+    <div>
+      <h1>US, global &amp; IDX stocks.<br>Same terminal, same zones.</h1>
+      <p>60 liquid names: US mega-caps, global listings (Tokyo, Hong Kong, Amsterdam, London, Sydney,
+      India), Indonesian blue chips (BBCA, BBRI, TLKM…) and major indices. Click any stock for its own
+      chart page with indicators and buy/sell action zones.</p>
+      <p class="disclaimer">⚠️ Quotes delayed ~15 min (Yahoo Finance via proxy) — not for scalping.
+      Educational analysis only, not financial advice, not a signal service.</p>
+    </div>
+    <div class="stats" id="indexStats"><div class="stat">Loading indices…</div></div>
+  </section>
+  <main>
+  <section class="panel">
+    <div class="bar"><h2>Stock screener</h2><span id="stockUpdated" class="muted small"></span>
+      <button id="stockRefresh">↻ Refresh</button></div>
+    <div class="controls">
+      <input id="stockSearch" type="search" placeholder="Search AAPL, BBCA, Toyota…">
+      <select id="stockRegion">
+        <option value="all">All regions</option>
+        <option value="US">🇺🇸 US</option>
+        <option value="Global">🌍 Global</option>
+        <option value="IDX">🇮🇩 Indonesia (IDX)</option>
+        <option value="Index">📊 Indices</option>
+      </select>
+      <select id="stockSort">
+        <option value="list">Sort: curated list</option>
+        <option value="change">Sort: today %</option>
+        <option value="change5">Sort: 5d %</option>
+        <option value="change1mo">Sort: 1mo %</option>
+        <option value="score">Sort: momentum score</option>
+      </select>
+    </div>
+    <div class="tablewrap">
+    <table>
+      <thead><tr><th>Ticker</th><th>Name</th><th>Region</th><th>Price</th><th>Today</th>
+      <th>5d</th><th>1mo</th><th>1mo trend</th><th>Score</th></tr></thead>
+      <tbody id="stockRows"><tr><td colspan="9" class="muted">Loading stocks…</td></tr></tbody>
+    </table>
+    </div>
+    <p class="muted small">Momentum score (0–100) blends today / 5d / 1mo moves. It ranks <i>attention</i>, not quality.
+    Prices in local currency (IDR for IDX, JPY for Tokyo, GBp for London…). <b>Click any stock to open its chart page.</b></p>
   </section>
   </main>
 </div>
@@ -221,7 +272,7 @@
 </div>
 
 <footer>
-  <p>TradeLens · Data: CoinGecko, Binance &amp; DexScreener public APIs · Charts: TradingView Lightweight Charts™ ·
+  <p>TradeLens · Data: CoinGecko, Binance, DexScreener &amp; Yahoo Finance (delayed, via Worker proxy) · Charts: TradingView Lightweight Charts™ ·
   Not financial advice, not a signal service.</p>
   <p class="muted small">Tips help keep the data tools updated — EVM 0xcD084896b867491C4099759044455B6613CadA8b ·
   Solana F8seJkvW3dqkpWifqEb4uwh1kQfpQwKeQMAsBHuakVvt</p>
