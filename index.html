@@ -3,179 +3,226 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TradeLens — Crypto Analysis Terminal: 500-Asset Screener, RSI, MACD, Signals</title>
-<meta name="description" content="Free crypto analysis terminal: screen 500 assets by momentum, volume and composite score. RSI, MACD, EMA, support/resistance, position-size and risk calculators. Data from CoinGecko & Binance public APIs.">
+<title>TradeLens — Crypto Analysis Terminal: Pro Charts, Indicators, Screener, CA Lookup</title>
+<meta name="description" content="Professional crypto analysis terminal: TradingView-style candlestick charts with EMA, SMA, RSI, MACD, Bollinger Bands and volume, a 500-asset screener, buy/sell zone analysis, and paste-a-contract-address token lookup via DexScreener.">
 <link rel="canonical" href="https://tradelens-bpq.pages.dev/">
 <meta property="og:title" content="TradeLens — Crypto Analysis Terminal">
-<meta property="og:description" content="500-asset screener, technical indicators, composite signals and risk calculators. Free, no signup.">
+<meta property="og:description" content="Pro charts with indicators, 500-asset screener, action zones and CA lookup. Free, no signup. Not financial advice.">
 <meta property="og:type" content="website">
 <link rel="stylesheet" href="styles.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"TradeLens","applicationCategory":"FinanceApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Crypto screener and technical analysis terminal"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"TradeLens","applicationCategory":"FinanceApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"Crypto screener, professional charting with indicators, action-zone analysis and contract-address lookup"}</script>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
-<header>
-  <div class="brand">📈 TradeLens <span>analysis terminal</span></div>
+<header class="topbar">
+  <a class="brand" href="#/"><span class="logo">◈</span> TradeLens <span class="brandsub">terminal</span></a>
   <nav>
-    <a href="#screener">Screener</a><a href="#tools">Risk tools</a><a href="#pricing">Pro</a>
-    <a href="../">iGPU Playable</a><a href="../rigmath/">RigMath</a>
+    <a href="#/">Screener</a>
+    <a href="#/ca">CA Lookup</a>
+    <a href="#tools" data-nav="tools">Risk tools</a>
+    <a href="#pricing" data-nav="pricing">Pro</a>
   </nav>
+  <div class="topstat" id="topStat">connecting…</div>
 </header>
+<div class="tape" id="tape"></div>
 
-<section class="hero">
-  <h1>Hundreds of assets. One screen.<br>Analysis, not noise.</h1>
-  <p>TradeLens screens the <b>top 500 crypto assets</b> by momentum, volume and a composite
-  technical score, then opens any coin into RSI, MACD, EMA trend, support/resistance and
-  volatility — plus position-size and risk calculators traders actually use.
-  Free, no signup. <i>Terminal analisa crypto: screener 500 aset, indikator teknikal, kalkulator risiko.</i></p>
-  <div class="stats" id="globalStats"><div class="stat">Loading market…</div></div>
-  <p class="disclaimer">⚠️ Educational analysis tool only — not financial advice, not a signal service,
-  no profit is promised or implied. Crypto is volatile; you can lose everything. Do your own research.</p>
-</section>
+<!-- ============ HOME / SCREENER ============ -->
+<div id="viewHome">
+  <section class="hero">
+    <div>
+      <h1>Hundreds of assets. One terminal.<br>Analysis, not noise.</h1>
+      <p>Screen the <b>top 500 crypto assets</b>, open any coin into a professional chart with
+      EMA / SMA / RSI / MACD / Bollinger / volume you toggle yourself, read the
+      <b>buy / sell action zones</b>, or paste any contract address to inspect a token before you touch it.</p>
+      <p class="disclaimer">⚠️ Educational analysis tool only — not financial advice, not a signal service,
+      no profit promised or implied. Zones are mechanical readings of past price. Do your own research.</p>
+    </div>
+    <div class="stats" id="globalStats"><div class="stat">Loading market…</div></div>
+  </section>
 
-<main>
-<section id="screener">
-  <div class="bar">
-    <h2>Screener</h2>
-    <span id="updated" class="muted"></span>
-    <button id="refresh">↻ Refresh</button>
-  </div>
-  <div class="controls">
-    <input id="search" type="search" placeholder="Search BTC, Solana, PEPE…">
-    <select id="preset">
-      <option value="all">All 500 assets</option>
-      <option value="gainers">Top gainers 24h</option>
-      <option value="losers">Top losers 24h</option>
-      <option value="momentum">Strong momentum (1h+24h+7d aligned)</option>
-      <option value="volume">Volume surge (vol / mcap)</option>
-      <option value="oversold">Deep drawdown from ATH (&gt;70%)</option>
-      <option value="watch">★ Watchlist</option>
-    </select>
-    <select id="sort">
-      <option value="rank">Sort: market cap</option>
-      <option value="score">Sort: composite score</option>
-      <option value="change24">Sort: 24h %</option>
-      <option value="change7">Sort: 7d %</option>
-      <option value="volume">Sort: volume</option>
-      <option value="volratio">Sort: vol/mcap</option>
-    </select>
-  </div>
-  <div class="signals" id="signals"></div>
-  <div class="tablewrap">
-  <table>
-    <thead><tr>
-      <th>#</th><th>Asset</th><th>Price</th><th>1h</th><th>24h</th><th>7d</th>
-      <th>Market cap</th><th>Volume 24h</th><th>Vol/Mcap</th><th>From ATH</th>
-      <th>7d trend</th><th>Score</th><th></th>
-    </tr></thead>
-    <tbody id="rows"><tr><td colspan="13" class="muted">Loading 500 assets from CoinGecko…</td></tr></tbody>
-  </table>
-  </div>
-  <p class="muted small">Composite score (0–100) blends 1h/24h/7d momentum, volume intensity,
-  position in the 24h range and drawdown from ATH. It ranks <i>attention</i>, not quality or future returns.
-  Click any row for full technicals. ★ saves to your watchlist (stored in your browser).</p>
-</section>
+  <section class="panel ca-panel" id="caPanel">
+    <div class="bar"><h2>🔎 Paste contract address (CA)</h2><span class="muted small">Solana &amp; EVM · data DexScreener</span></div>
+    <form id="caForm" class="ca-form">
+      <input id="caInput" type="text" spellcheck="false" autocomplete="off"
+        placeholder="Paste CA — e.g. Solana mint or 0x… EVM contract">
+      <button type="submit" class="primary">Analyze token</button>
+    </form>
+    <p class="muted small">Shows every trading pair: price, liquidity, 24h volume, FDV/market cap, pair age,
+    buy/sell pressure — with red flags for thin liquidity and brand-new pairs. Always verify the CA from the project's official source; copycat tokens share names and tickers.</p>
+    <div id="caResult"></div>
+  </section>
 
-<section id="detail" hidden>
-  <div class="bar"><h2 id="dTitle">—</h2><button id="dClose">✕ Close</button></div>
-  <canvas id="chart" width="1100" height="340"></canvas>
-  <div class="cards" id="dCards"></div>
-  <p class="muted small" id="dNote"></p>
-  <div class="alertbox">
-    <b>Price alert (this tab):</b>
-    <select id="alertDir"><option value="above">rises above</option><option value="below">falls below</option></select>
-    <input id="alertPrice" type="number" step="any" placeholder="price USD">
-    <button id="alertSet">Set alert</button>
-    <span id="alertMsg" class="muted"></span>
-  </div>
-</section>
+  <main>
+  <section class="panel" id="screener">
+    <div class="bar">
+      <h2>Screener</h2><span id="updated" class="muted small"></span>
+      <button id="refresh">↻ Refresh</button>
+    </div>
+    <div class="controls">
+      <input id="search" type="search" placeholder="Search BTC, Solana, PEPE…">
+      <select id="preset">
+        <option value="all">All 500 assets</option>
+        <option value="gainers">Top gainers 24h</option>
+        <option value="losers">Top losers 24h</option>
+        <option value="momentum">Strong momentum (1h+24h+7d aligned)</option>
+        <option value="volume">Volume surge (vol / mcap)</option>
+        <option value="oversold">Deep drawdown from ATH (&gt;70%)</option>
+        <option value="watch">★ Watchlist</option>
+      </select>
+      <select id="sort">
+        <option value="rank">Sort: market cap</option>
+        <option value="score">Sort: composite score</option>
+        <option value="change24">Sort: 24h %</option>
+        <option value="change7">Sort: 7d %</option>
+        <option value="volume">Sort: volume</option>
+        <option value="volratio">Sort: vol/mcap</option>
+      </select>
+    </div>
+    <div class="signals" id="signals"></div>
+    <div class="tablewrap">
+    <table>
+      <thead><tr>
+        <th>#</th><th>Asset</th><th>Price</th><th>1h</th><th>24h</th><th>7d</th>
+        <th>Market cap</th><th>Volume 24h</th><th>Vol/Mcap</th><th>From ATH</th>
+        <th>7d trend</th><th>Score</th><th></th>
+      </tr></thead>
+      <tbody id="rows"><tr><td colspan="13" class="muted">Loading 500 assets from CoinGecko…</td></tr></tbody>
+    </table>
+    </div>
+    <p class="muted small">Composite score (0–100) blends momentum, volume intensity, position in the 24h range
+    and drawdown from ATH. It ranks <i>attention</i>, not quality. <b>Click any asset to open its own chart page.</b></p>
+  </section>
 
-<section id="tools">
-  <h2>Risk &amp; trade calculators</h2>
-  <div class="grid">
-    <div class="card">
-      <h3>Position size</h3>
-      <label>Account size $<input id="psAccount" type="number" value="1000"></label>
-      <label>Risk per trade %<input id="psRisk" type="number" value="1" step="0.1"></label>
-      <label>Entry price $<input id="psEntry" type="number" step="any" placeholder="e.g. 67000"></label>
-      <label>Stop-loss price $<input id="psStop" type="number" step="any" placeholder="e.g. 64000"></label>
-      <div class="out" id="psOut">Fill entry &amp; stop to size the trade.</div>
+  <section class="panel" id="tools">
+    <h2>Risk &amp; trade calculators</h2>
+    <div class="grid">
+      <div class="card"><h3>Position size</h3>
+        <label>Account size $<input id="psAccount" type="number" value="1000"></label>
+        <label>Risk per trade %<input id="psRisk" type="number" value="1" step="0.1"></label>
+        <label>Entry price $<input id="psEntry" type="number" step="any"></label>
+        <label>Stop-loss price $<input id="psStop" type="number" step="any"></label>
+        <div class="out" id="psOut">Fill entry &amp; stop to size the trade.</div></div>
+      <div class="card"><h3>Risk : reward</h3>
+        <label>Entry $<input id="rrEntry" type="number" step="any"></label>
+        <label>Stop-loss $<input id="rrStop" type="number" step="any"></label>
+        <label>Take-profit $<input id="rrTarget" type="number" step="any"></label>
+        <div class="out" id="rrOut">A 1:2 trade only needs to win 34% of the time to break even.</div></div>
+      <div class="card"><h3>Liquidation estimate (long)</h3>
+        <label>Entry $<input id="lqEntry" type="number" step="any"></label>
+        <label>Leverage ×<input id="lqLev" type="number" value="10"></label>
+        <label>Maintenance margin %<input id="lqMm" type="number" value="0.5" step="0.1"></label>
+        <div class="out" id="lqOut">Approximation only — exchanges differ. Leverage can wipe you out fast.</div></div>
+      <div class="card"><h3>DCA simulator</h3>
+        <label>Buy per week $<input id="dcaAmt" type="number" value="25"></label>
+        <label>Weeks<input id="dcaWeeks" type="number" value="52"></label>
+        <label>Assumed yearly change %<input id="dcaGrowth" type="number" value="20"></label>
+        <div class="out" id="dcaOut"></div></div>
     </div>
-    <div class="card">
-      <h3>Risk : reward</h3>
-      <label>Entry $<input id="rrEntry" type="number" step="any"></label>
-      <label>Stop-loss $<input id="rrStop" type="number" step="any"></label>
-      <label>Take-profit $<input id="rrTarget" type="number" step="any"></label>
-      <div class="out" id="rrOut">A 1:2 trade only needs to win 34% of the time to break even.</div>
-    </div>
-    <div class="card">
-      <h3>Liquidation estimate (long)</h3>
-      <label>Entry $<input id="lqEntry" type="number" step="any"></label>
-      <label>Leverage ×<input id="lqLev" type="number" value="10"></label>
-      <label>Maintenance margin %<input id="lqMm" type="number" value="0.5" step="0.1"></label>
-      <div class="out" id="lqOut">Approximation only — exchanges differ. Leverage can wipe you out fast.</div>
-    </div>
-    <div class="card">
-      <h3>DCA simulator</h3>
-      <label>Buy per week $<input id="dcaAmt" type="number" value="25"></label>
-      <label>Weeks<input id="dcaWeeks" type="number" value="52"></label>
-      <label>Assumed yearly change %<input id="dcaGrowth" type="number" value="20"></label>
-      <div class="out" id="dcaOut"></div>
-    </div>
-  </div>
-</section>
+  </section>
 
-<section id="pricing">
-  <h2>Free vs Pro</h2>
-  <div class="grid two">
-    <div class="card">
-      <h3>Free — forever</h3>
-      <div class="price">$0</div>
-      <ul>
-        <li>500-asset screener + composite score</li>
-        <li>RSI, MACD, EMA, support/resistance per coin</li>
-        <li>Watchlist + in-tab price alerts</li>
-        <li>All risk calculators</li>
-      </ul>
+  <section class="panel" id="pricing">
+    <h2>Free vs Pro</h2>
+    <div class="grid two">
+      <div class="card"><h3>Free — forever</h3><div class="price">$0</div>
+        <ul><li>500-asset screener + composite score</li>
+        <li>Pro chart: EMA, SMA, RSI, MACD, Bollinger, volume</li>
+        <li>Buy/sell action zones per coin</li>
+        <li>CA lookup with liquidity red flags</li>
+        <li>Watchlist, alerts, risk calculators</li></ul></div>
+      <div class="card pro"><h3>Pro — in development</h3><div class="price">$9<span>/month planned</span></div>
+        <ul><li>Cloud alerts (email/Telegram) on RSI crosses, breakouts, zone entries</li>
+        <li>RSI/MACD screener across all 500 assets, saved screens</li>
+        <li>Backtest screen rules on historical data</li>
+        <li>Stock &amp; ETF screener (US/IDX)</li>
+        <li>CSV export + API</li></ul>
+        <a class="cta" href="mailto:musebolt.agent@tutamail.com?subject=TradeLens%20Pro%20waitlist">Join the Pro waitlist</a>
+        <p class="muted small">No payment taken now. Pro sells tooling and alerts — never signals or profit promises.</p></div>
     </div>
-    <div class="card pro">
-      <h3>Pro — in development</h3>
-      <div class="price">$9<span>/month planned</span></div>
-      <ul>
-        <li>Cloud alerts (email/Telegram) on RSI crosses, breakouts, volume surges — even when the tab is closed</li>
-        <li>Advanced screener: RSI/MACD computed across all 500 assets, saved screens</li>
-        <li>Backtest your screen rules on historical data</li>
-        <li>Stock &amp; ETF screener (US/IDX) alongside crypto</li>
-        <li>CSV export + API access</li>
-      </ul>
-      <a class="cta" href="mailto:musebolt.agent@tutamail.com?subject=TradeLens%20Pro%20waitlist">Join the Pro waitlist</a>
-      <p class="muted small">No payment is taken now. Pro sells analysis tooling and alerts — never signals or profit promises.</p>
-    </div>
-  </div>
-</section>
+  </section>
 
-<section class="faq">
-  <h2>How to read this terminal</h2>
-  <details><summary>What is the composite score?</summary>
-    <p>A 0–100 attention rank: momentum alignment across 1h/24h/7d, volume relative to market cap,
-    where price sits in today's range, and distance from all-time high. High score = moving with volume.
-    It says nothing about whether buying is wise.</p></details>
-  <details><summary>RSI, MACD, EMA in one line each</summary>
-    <p>RSI &gt;70 = stretched up, &lt;30 = stretched down (daily). MACD histogram &gt;0 = short-term momentum above
-    long-term. Price above EMA50 = medium-term uptrend; EMA20 above EMA50 = trend strengthening.</p></details>
-  <details><summary>Where does the data come from? Limits?</summary>
-    <p>CoinGecko public API (500 assets, refreshed on demand, cached 5 minutes in your browser) and
-    Binance public klines for daily candles when available. Free APIs rate-limit: if a refresh fails,
-    wait a minute. Prices can lag exchanges. Stocks are not included yet — planned for Pro.</p></details>
-  <details><summary>Is this financial advice?</summary>
-    <p>No. TradeLens is an educational analysis tool. Nothing here is a recommendation to buy or sell
-    anything. Trading crypto and leveraged products risks total loss.</p></details>
-</section>
-</main>
+  <section class="panel faq">
+    <h2>How to read this terminal</h2>
+    <details><summary>What are the buy/sell action zones?</summary>
+      <p>Mechanical levels from recent swing support/resistance, ATR (volatility), RSI and EMA trend:
+      an entry zone near support in an uptrend, an invalidation level where the idea is wrong, and targets
+      at resistance. They describe where price <i>has</i> reacted — not where it will go. Not a recommendation.</p></details>
+    <details><summary>What is the composite score?</summary>
+      <p>A 0–100 attention rank: momentum alignment, volume vs market cap, position in today's range,
+      distance from ATH. High score = moving with volume. It says nothing about whether buying is wise.</p></details>
+    <details><summary>RSI, MACD, EMA, Bollinger in one line each</summary>
+      <p>RSI &gt;70 stretched up, &lt;30 stretched down. MACD histogram &gt;0 = short momentum above long.
+      Price above EMA50 = medium uptrend. Bollinger squeeze = volatility compression, often before a move.</p></details>
+    <details><summary>Data sources &amp; limits</summary>
+      <p>CoinGecko (screener), Binance public klines (candles), DexScreener (CA lookup). Free APIs rate-limit
+      and prices can lag your exchange. Verify before acting.</p></details>
+    <details><summary>Is this financial advice?</summary>
+      <p>No. Educational analysis tool. Nothing here recommends buying or selling anything. Crypto and
+      leverage can go to zero.</p></details>
+  </section>
+  </main>
+</div>
+
+<!-- ============ COIN PAGE ============ -->
+<div id="viewCoin" hidden>
+  <div class="coinhead">
+    <a class="back" href="#/">← Screener</a>
+    <img id="cImg" alt="">
+    <div class="cointitle"><h1 id="cName">—</h1><span id="cPair" class="muted small"></span></div>
+    <div class="coinprice"><b id="cPrice">—</b><span id="cChange"></span></div>
+    <div class="coinstats" id="cStats"></div>
+    <button id="cStar" class="starbtn" title="Watchlist">★</button>
+  </div>
+
+  <div class="coinlayout">
+    <section class="panel chartpanel">
+      <div class="toolbar">
+        <div class="tfgroup" id="tfGroup">
+          <button data-tf="15m">15m</button><button data-tf="1h">1H</button>
+          <button data-tf="4h" class="on">4H</button><button data-tf="1d">1D</button>
+        </div>
+        <div class="indgroup" id="indGroup">
+          <button data-ind="ema20" class="on">EMA20</button>
+          <button data-ind="ema50" class="on">EMA50</button>
+          <button data-ind="sma50">SMA50</button>
+          <button data-ind="bb">Bollinger</button>
+          <button data-ind="vol" class="on">Volume</button>
+          <button data-ind="rsi" class="on">RSI</button>
+          <button data-ind="macd">MACD</button>
+        </div>
+      </div>
+      <div id="chartMain" class="chartbox"></div>
+      <div id="chartRsi" class="chartbox sub"></div>
+      <div id="chartMacd" class="chartbox sub" hidden></div>
+      <p class="muted small" id="chartNote"></p>
+    </section>
+
+    <aside class="sidecol">
+      <section class="panel actionpanel" id="actionPanel">
+        <h2>Where to act</h2>
+        <div id="actionBody"><p class="muted">Loading candles…</p></div>
+      </section>
+      <section class="panel">
+        <h2>Technicals</h2>
+        <div class="cards" id="dCards"></div>
+      </section>
+      <section class="panel">
+        <h2>Price alert <span class="muted small">(this tab)</span></h2>
+        <div class="alertbox">
+          <select id="alertDir"><option value="above">rises above</option><option value="below">falls below</option></select>
+          <input id="alertPrice" type="number" step="any" placeholder="price USD">
+          <button id="alertSet" class="primary">Set</button>
+        </div>
+        <p id="alertMsg" class="muted small"></p>
+        <button id="fillCalc">Send entry/stop/target to risk calculators ↓</button>
+      </section>
+    </aside>
+  </div>
+</div>
 
 <footer>
-  <p>TradeLens · Data: CoinGecko &amp; Binance public APIs · Not financial advice ·
-  <a href="../">iGPU Playable</a> · <a href="../rigmath/">RigMath calculators</a></p>
+  <p>TradeLens · Data: CoinGecko, Binance &amp; DexScreener public APIs · Charts: TradingView Lightweight Charts™ ·
+  Not financial advice, not a signal service.</p>
   <p class="muted small">Tips help keep the data tools updated — EVM 0xcD084896b867491C4099759044455B6613CadA8b ·
   Solana F8seJkvW3dqkpWifqEb4uwh1kQfpQwKeQMAsBHuakVvt</p>
 </footer>
