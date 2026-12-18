@@ -21,6 +21,7 @@
     <a href="#/">Crypto</a>
     <a href="#/stocks">Stocks</a>
     <a href="#/ca">CA Lookup</a>
+    <a href="#/sangkut">Sangkut Planner</a>
     <a href="#tools" data-nav="tools">Risk tools</a>
     <a href="#pricing" data-nav="pricing">Pro</a>
   </nav>
@@ -130,7 +131,8 @@
         <li>Pro chart: EMA, SMA, RSI, MACD, Bollinger, volume</li>
         <li>Buy/sell action zones per coin</li>
         <li>CA lookup with liquidity red flags</li>
-        <li>Watchlist, alerts, risk calculators</li></ul></div>
+        <li>Watchlist, alerts, risk calculators</li>
+        <li>Sangkut Planner — average-down &amp; breakeven planning</li></ul></div>
       <div class="card pro"><h3>Pro — in development</h3><div class="price">$9<span>/month planned</span></div>
         <ul><li>Cloud alerts (email/Telegram) on RSI crosses, breakouts, zone entries</li>
         <li>RSI/MACD screener across all 500 assets, saved screens</li>
@@ -274,6 +276,66 @@
       </section>
     </aside>
   </div>
+</div>
+
+<!-- ============ SANGKUT / POSITION PLANNER ============ -->
+<div id="viewSangkut" hidden>
+  <section class="hero">
+    <div>
+      <h1>Sangkut Planner.<br>Know your breakeven before you add.</h1>
+      <p>Stuck in a position that's underwater (<i>sangkut</i>)? Enter your average entry, size and
+      today's price to see exactly how far you are from breakeven, what another leg down would do,
+      and what a staged average-down plan would — and would not — fix.</p>
+      <p class="disclaimer">⚠️ Planning tool only — <b>not a signal, not a prediction, no bottom or target
+      is claimed here.</b> Averaging down lowers your average entry but puts <b>more capital at risk</b>
+      in an asset that is already falling; it can turn a survivable loss into a portfolio-wrecking one.
+      Nothing here recommends buying more. Your inputs stay in this browser (localStorage) and are
+      never sent anywhere. No price monitoring, no alerts.</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><span>What this answers</span><b style="font-size:15px;line-height:1.5">How far to breakeven?<br>What if it falls more?<br>What would adding do?</b></div>
+      <div class="stat"><span>What it cannot answer</span><b style="font-size:15px;line-height:1.5">Where the bottom is.<br>Whether it recovers.<br>Whether you should add.</b></div>
+    </div>
+  </section>
+  <main>
+  <section class="panel" id="sangkutPanel">
+    <div class="bar"><h2>Your position</h2><span class="muted small">manual entry · saved only on this device</span>
+      <button id="skExample" type="button">Fill example</button>
+      <button id="skClear" type="button">Clear</button></div>
+    <div class="grid sk-grid">
+      <div class="card">
+        <label>Asset name / ticker<input id="skAsset" type="text" placeholder="e.g. BTC, SOL, BBCA" autocomplete="off" spellcheck="false"></label>
+        <label>Average entry price $<input id="skEntry" type="number" step="any" min="0" placeholder="e.g. 100"></label>
+        <label>Position size — total cost $<input id="skSizeUsd" type="number" step="any" min="0" placeholder="e.g. 500"></label>
+        <label>…or quantity held (units, optional)<input id="skQty" type="number" step="any" min="0" placeholder="overrides $ size if filled"></label>
+      </div>
+      <div class="card">
+        <label>Current price $<input id="skCurrent" type="number" step="any" min="0" placeholder="type it, or fetch once →"></label>
+        <button id="skFetch" type="button">Fetch current price once</button>
+        <p class="muted small" id="skFetchMsg">One-shot lookup (Binance &lt;TICKER&gt;USDT) when you press the button.
+        No auto-refresh, no monitoring — the plan only changes when you re-enter a price.</p>
+        <label>Spare cash available to average down $<input id="skSpare" type="number" step="any" min="0" placeholder="e.g. 300 — money you can afford to lose"></label>
+      </div>
+    </div>
+    <div id="skOut"><p class="muted">Fill average entry, position size and current price to see the plan.</p></div>
+  </section>
+
+  <section class="panel faq">
+    <h2>How to read this — honestly</h2>
+    <details><summary>Why does breakeven % look so much bigger than my loss %?</summary>
+      <p>Because the percentages are asymmetric: a −50% loss needs a +100% gain just to get back to zero.
+      The planner shows the real climb required from today's price, not the comforting smaller number.</p></details>
+    <details><summary>Does averaging down make the position safer?</summary>
+      <p>No — it makes breakeven closer but total capital at risk bigger. If the asset keeps falling,
+      you lose more money than if you had done nothing. It only helps if price recovers to the new,
+      lower average. Staging tranches (25% / 25% / 50%) limits how much you commit before seeing
+      whether the fall continues, instead of spending everything at the first dip.</p></details>
+    <details><summary>What are the alternatives to averaging down?</summary>
+      <p>Holding without adding (no new risk), trimming part of the position to cap the damage, or
+      exiting and redeploying the remaining capital. This tool only does the maths for the
+      average-down path so you can compare it against doing nothing — it does not pick for you.</p></details>
+  </section>
+  </main>
 </div>
 
 <footer>

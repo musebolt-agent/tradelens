@@ -117,3 +117,12 @@ footer{max-width:1440px;margin:0 auto;padding:26px 22px 40px;color:var(--mut);fo
   .topstat{display:none}
   h1{font-size:27px}
 }
+
+/* Sangkut Planner */
+#viewSangkut{max-width:1440px;margin:0 auto;padding:0 22px}
+.sk-grid{grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}
+.sk-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0}
+.sk-table{min-width:640px}
+.sk-table td:first-child,.sk-table th:first-child{text-align:left;font-family:inherit}
+#skFetch{margin:2px 0 4px}
+@media(max-width:640px){.topbar{gap:14px;padding:10px 14px}.topbar nav{gap:11px;font-size:13.5px;flex-wrap:wrap}}

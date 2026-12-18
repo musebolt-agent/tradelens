@@ -344,7 +344,7 @@ async function openCoin(c){
   CUR=c._stock?curPrefix(c.symbol):"$";CURDEC=c._stock?curDecimals(c.symbol):null;
   setTfButtons(!!c._stock);
   if(c._stock)timeframe=stockRange+(stockRange==="5y"?" weekly":" daily");
-  $("viewHome").hidden=true;$("viewStocks").hidden=true;$("viewCoin").hidden=false;window.scrollTo(0,0);
+  $("viewHome").hidden=true;$("viewStocks").hidden=true;$("viewSangkut").hidden=true;$("viewCoin").hidden=false;window.scrollTo(0,0);
   document.title=`${c.symbol.toUpperCase()} ${fmt$(c.current_price)} — TradeLens`;
   $("cImg").style.display=c.image?"":"none";$("cImg").src=c.image||"";
   $("cName").textContent=`${c.name} (${c.symbol.toUpperCase()})`;
@@ -672,7 +672,7 @@ async function openStock(sym){
     meta=d.meta;
   }catch(e){}
   if(!meta&&!quote){
-    $("viewHome").hidden=true;$("viewStocks").hidden=false;$("viewCoin").hidden=true;
+    $("viewHome").hidden=true;$("viewStocks").hidden=false;$("viewCoin").hidden=true;$("viewSangkut").hidden=true;
     $("stockRows").innerHTML=`<tr><td colspan="9" class="dn">No data for ${esc(sym)} (unknown ticker or Yahoo error).</td></tr>`;
     return;
   }
@@ -692,6 +692,128 @@ async function openStock(sym){
   openCoin(c);
 }
 
+
+/* ================= Sangkut / Position Planner =================
+   Manual-input average-down & breakeven planner. Inputs live only in
+   localStorage; the optional price fetch is a single user-triggered
+   Binance ticker request — no polling, monitoring or alerts.
+   Planning maths only: no bottom/target/signal claims. */
+const SK_IDS=["skAsset","skEntry","skSizeUsd","skQty","skCurrent","skSpare"];
+function skSave(){
+  const o={};SK_IDS.forEach(id=>o[id]=$(id).value);
+  try{localStorage.setItem("tl-sangkut",JSON.stringify(o));}catch(e){}
+}
+function skRestore(){
+  try{const o=JSON.parse(localStorage.getItem("tl-sangkut")||"null");
+    if(o)SK_IDS.forEach(id=>{if(o[id]!=null)$(id).value=o[id];});}catch(e){}
+}
+const skFmtPct=v=>(v>=0?"+":"")+v.toFixed(2)+"%";
+const skCls=v=>v>=0?"up":"dn";
+function skCalc(){
+  const asset=$("skAsset").value.trim()||"your asset";
+  const entry=num("skEntry"),cur=num("skCurrent"),spare=num("skSpare");
+  let qty=num("skQty"),cost=num("skSizeUsd");
+  if(qty>0&&entry>0)cost=qty*entry;
+  else if(cost>0&&entry>0)qty=cost/entry;
+  const out=$("skOut");
+  if(!(entry>0&&cur>0&&qty>0&&cost>0)){
+    out.innerHTML='<p class="muted">Fill average entry, position size ($ cost or quantity) and current price to see the plan.</p>';
+    return;
+  }
+  const value=qty*cur,pnl=value-cost,pnlPct=(cur/entry-1)*100;
+  const bePct=(entry/cur-1)*100; // gain needed from current price to break even
+  const kpi=(label,val,note,cls)=>`<div class="kpi"><span>${label}</span><b class="${cls||""}">${val}</b><i>${note}</i></div>`;
+  let html=`<div class="sk-kpis">`+
+    kpi("Position",esc(asset),`${qty.toPrecision(5)} units · cost ${fmt$(cost)}`)+
+    kpi("Value now",fmt$(value),`at ${fmt$(cur)}`)+
+    kpi("Unrealized P/L",`${pnl>=0?"+":"−"}${fmt$(Math.abs(pnl))} (${skFmtPct(pnlPct)})`,
+        pnl<0?"underwater — sangkut":"in profit",skCls(pnl))+
+    kpi("Gain needed to break even",bePct<=0?"already there":`+${bePct.toFixed(2)}%`,
+        bePct<=0?`average entry ${fmt$(entry)} is below price`:`price must climb ${fmt$(cur)} → ${fmt$(entry)}`,
+        bePct<=0?"up":"dn")+
+    kpi("Capital at risk now",fmt$(cost),"what you have in this position")+
+    `</div>`;
+  if(pnl<0&&bePct>0)
+    html+=`<div class="warn yellow">Down ${Math.abs(pnlPct).toFixed(1)}% needs <b>+${bePct.toFixed(1)}%</b> to recover —
+      losses and gains are not symmetric. Judge any plan against that climb, not against the entry price you remember.</div>`;
+  // Scenario table: further falls from current price, position unchanged
+  const drops=[-10,-20,-30,-50];
+  html+=`<h3 style="margin-top:18px">If it falls further (no adding)</h3>
+    <div class="tablewrap"><table class="sk-table"><thead><tr>
+    <th>Scenario from now</th><th>Price</th><th>Position value</th><th>P/L vs cost</th><th>Gain then needed to break even</th>
+    </tr></thead><tbody>`+
+    drops.map(d=>{const p=cur*(1+d/100),v=qty*p,pl=v-cost;
+      return `<tr style="cursor:default"><td>${d}%</td><td>${fmt$(p)}</td><td>${fmt$(v)}</td>
+      <td class="${skCls(pl)}">${pl>=0?"+":"−"}${fmt$(Math.abs(pl))} (${skFmtPct((p/entry-1)*100)})</td>
+      <td>+${((entry/p-1)*100).toFixed(1)}%</td></tr>`;}).join("")+
+    `</tbody></table></div>
+    <p class="muted small">Scenarios are arithmetic, not forecasts — price may never visit these levels, or may go straight through them.</p>`;
+  // Tranche average-down plan
+  if(spare>0){
+    const tranches=[
+      {label:"Tranche 1 — now",share:0.25,price:cur},
+      {label:"Tranche 2 — if −20% from now",share:0.25,price:cur*0.8},
+      {label:"Tranche 3 — if −40% from now",share:0.50,price:cur*0.6},
+    ];
+    let q=qty,c=cost,rows="";
+    tranches.forEach(t=>{
+      const spend=spare*t.share,addQ=spend/t.price;
+      q+=addQ;c+=spend;
+      const avg=c/q,beFromBuy=(avg/t.price-1)*100;
+      rows+=`<tr style="cursor:default"><td>${t.label}</td><td>${fmt$(spend)}</td><td>${fmt$(t.price)}</td>
+        <td>${fmt$(avg)}</td><td>${beFromBuy<=0?"already ≤ price":"+"+beFromBuy.toFixed(1)+"%"}</td>
+        <td>${fmt$(c)}</td></tr>`;
+    });
+    const finalAvg=c/q,halfVal=q*cur*0.5,halfPnl=halfVal-c;
+    html+=`<h3 style="margin-top:18px">Staged average-down plan for your ${fmt$(spare)} spare cash</h3>
+      <div class="tablewrap"><table class="sk-table"><thead><tr>
+      <th>Tranche</th><th>Spend</th><th>Buy price</th><th>New average entry</th>
+      <th>Gain to break even (from that buy price)</th><th>Total capital in</th>
+      </tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="warn red">After all three tranches: average entry <b>${fmt$(finalAvg)}</b> (was ${fmt$(entry)}),
+      but total capital at risk grows <b>${fmt$(cost)} → ${fmt$(c)}</b>. If price then sits at −50% from today
+      (${fmt$(cur*0.5)}), the position is worth ${fmt$(halfVal)} — a loss of
+      <b>${fmt$(Math.abs(halfPnl))}</b>, versus ${fmt$(Math.abs(qty*cur*0.5-cost))} if you never added.
+      Averaging down only pays if price recovers to the new average; if it doesn't, you simply lost more.
+      Only use spare cash whose total loss would not hurt you, and decide the tranche levels <i>before</i> emotions do.</div>`;
+  }else{
+    html+=`<p class="muted" style="margin-top:14px">Add spare cash above to see a staged average-down plan
+      (25% now / 25% at −20% / 50% at −40%) with the new average entry and breakeven after each tranche.
+      Holding without adding is also a plan — it risks nothing new.</p>`;
+  }
+  out.innerHTML=html;
+}
+SK_IDS.forEach(id=>$(id).addEventListener("input",()=>{skSave();skCalc();}));
+$("skClear").onclick=()=>{
+  SK_IDS.forEach(id=>$(id).value="");
+  try{localStorage.removeItem("tl-sangkut");}catch(e){}
+  $("skFetchMsg").textContent="Cleared. Nothing was stored anywhere else.";
+  skCalc();
+};
+$("skExample").onclick=()=>{
+  // Generic round-number example — not anyone's real position.
+  $("skAsset").value="EXAMPLE";$("skEntry").value=100;$("skSizeUsd").value=500;
+  $("skQty").value="";$("skCurrent").value=62;$("skSpare").value=300;
+  skSave();skCalc();
+};
+$("skFetch").onclick=async()=>{
+  const raw=$("skAsset").value.trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const msg=$("skFetchMsg");
+  if(!raw){msg.textContent="Type a ticker first (e.g. BTC) — or just enter the price manually.";return;}
+  msg.textContent=`Fetching ${raw}USDT once from Binance…`;
+  try{
+    const d=await fetchJSON(`https://data-api.binance.vision/api/v3/ticker/price?symbol=${encodeURIComponent(raw+"USDT")}`);
+    const p=parseFloat(d.price);
+    if(!(p>0))throw new Error("bad price");
+    $("skCurrent").value=p;
+    msg.textContent=`${raw} = ${fmt$(p)} (Binance spot, fetched ${new Date().toLocaleTimeString()}). One-shot only — press again to re-fetch; nothing is monitored.`;
+    skSave();skCalc();
+  }catch(e){
+    msg.textContent=`No Binance ${raw}USDT pair found (or rate-limited). Enter the current price manually — the planner works the same.`;
+  }
+};
+skRestore();skCalc();
+
 /* ================= router ================= */
 async function route(){
   const h=location.hash||"#/";
@@ -699,7 +821,7 @@ async function route(){
   const stockMatch=h.match(/^#\/stock\/(.+)$/);
   if(h==="#/stocks"){
     destroyCharts();current=null;CUR="$";CURDEC=null;
-    $("viewHome").hidden=true;$("viewCoin").hidden=true;$("viewStocks").hidden=false;
+    $("viewHome").hidden=true;$("viewCoin").hidden=true;$("viewSangkut").hidden=true;$("viewStocks").hidden=false;
     document.title="Stocks — US, Global & IDX Screener — TradeLens";
     window.scrollTo(0,0);loadStocks(false);return;
   }
@@ -720,9 +842,15 @@ async function route(){
     if(c){openCoin(c);return;}
     location.hash="#/";return;
   }
+  if(h==="#/sangkut"){
+    destroyCharts();current=null;CUR="$";CURDEC=null;
+    $("viewHome").hidden=true;$("viewStocks").hidden=true;$("viewCoin").hidden=true;$("viewSangkut").hidden=false;
+    document.title="Sangkut Planner — Average-Down & Breakeven Planner — TradeLens";
+    window.scrollTo(0,0);skCalc();return;
+  }
   // home (incl. #/ca and #/ca/<addr>)
   destroyCharts();current=null;CUR="$";CURDEC=null;
-  $("viewCoin").hidden=true;$("viewStocks").hidden=true;$("viewHome").hidden=false;
+  $("viewCoin").hidden=true;$("viewStocks").hidden=true;$("viewSangkut").hidden=true;$("viewHome").hidden=false;
   document.title="TradeLens — Crypto & Stock Analysis Terminal: Pro Charts, Indicators, Screener, CA Lookup";
   if(h==="#/ca"){$("caPanel").scrollIntoView({behavior:"smooth"});$("caInput").focus();}
   if(caMatch){
