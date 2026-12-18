@@ -9,11 +9,11 @@ const fmt$=v=>{if(v==null||!isFinite(v))return"—";
 const fmtP=v=>v==null||!isFinite(v)?"—":Math.abs(v)>=1000?v.toLocaleString(undefined,{maximumFractionDigits:1}):
  Math.abs(v)>=1?v.toFixed(3):Math.abs(v)>=0.001?v.toFixed(5):Number(v).toPrecision(3);
 const fmtBig=v=>v==null||!isFinite(v)?"—":"$"+Intl.NumberFormat(undefined,{notation:"compact",maximumFractionDigits:2}).format(v);
-const pct=v=>v==null||!isFinite(v)?"—":`<span class="${v>=0?"up":"dn"}">${v>=0?"+":""}${Number(v).toFixed(2)}%</span>`;
+const pct=v=>v==null||!isFinite(v)?"—":`<span class="delta ${v>=0?"up":"dn"}"><i>${v>=0?"▲":"▼"}</i>${v>=0?"+":""}${Number(v).toFixed(2)}%</span>`;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function fetchJSON(url){const r=await fetch(url);if(!r.ok)throw new Error(r.status);return r.json();}
 
-let coins=[],watch=new Set(JSON.parse(localStorage.getItem("tl-watch")||"[]")),alerts=[];
+let prevPx={},coins=[],watch=new Set(JSON.parse(localStorage.getItem("tl-watch")||"[]")),alerts=[];
 let current=null,candles=[],timeframe="4h",chartSrc="";
 let charts={main:null,rsi:null,macd:null},series={},priceLines=[];
 const IND={ema20:true,ema50:true,sma50:false,bb:false,vol:true,rsi:true,macd:false};
@@ -85,12 +85,12 @@ function filtered(){
 }
 function coinHref(c){return `#/coin/${c.symbol.toUpperCase()}?id=${encodeURIComponent(c.id)}`;}
 function render(t){
-  $("updated").textContent="Updated "+new Date(t).toLocaleTimeString()+" · "+coins.length+" assets";
+  $("updated").innerHTML='<span class="live-dot"></span>Updated '+new Date(t).toLocaleTimeString()+" · "+coins.length+" assets";
   const list=filtered();
   $("rows").innerHTML=list.length?list.map(c=>`<tr data-href="${coinHref(c)}">
     <td>${c.market_cap_rank}</td>
     <td><div class="asset"><img src="${esc(c.image)}" alt="" loading="lazy"><b>${esc(c.name)}</b><small>${esc(c.symbol)}</small></div></td>
-    <td>${fmt$(c.current_price)}</td>
+    <td class="${prevPx[c.id]!=null&&c.current_price>prevPx[c.id]?"flash-up":prevPx[c.id]!=null&&c.current_price<prevPx[c.id]?"flash-dn":""}">${fmt$(c.current_price)}</td>
     <td>${pct(c.price_change_percentage_1h_in_currency)}</td>
     <td>${pct(c.price_change_percentage_24h)}</td>
     <td>${pct(c.price_change_percentage_7d_in_currency)}</td>
@@ -105,6 +105,9 @@ function render(t){
   document.querySelectorAll("[data-star]").forEach(b=>b.onclick=()=>{
     watch.has(b.dataset.star)?watch.delete(b.dataset.star):watch.add(b.dataset.star);
     localStorage.setItem("tl-watch",JSON.stringify([...watch]));render(t);});
+  coins.forEach(c=>prevPx[c.id]=c.current_price);
+  const upd=$("updated");upd.dataset.t=t;upd.classList.remove("stale");
+  document.querySelector(".tablewrap")?.classList.remove("stale");
   renderSignals();renderTape();
 }
 function renderTape(){
@@ -904,3 +907,18 @@ async function renderFutures(symbol){
     `<div class="kpi"><span>Open interest (OKX)</span><b>${x.oiUsd==null?"—":fmtBig(x.oiUsd)}</b><i>USDT swap only — one venue, not market total</i></div>`+
     (x.lsRatio!=null?`<div class="kpi"><span>Long/short accounts</span><b>${x.lsRatio.toFixed(2)}</b><i>${x.lsRatio>1.5?"most accounts long":x.lsRatio<0.67?"most accounts short":"balanced"} (OKX, 1H)</i></div>`:"");
 }
+
+/* Financial UI: staleness indicator (data >6 min = stale, auto-refresh is 5 min) */
+setInterval(()=>{const u=$("updated");if(!u||!u.dataset.t)return;
+  const stale=Date.now()-Number(u.dataset.t)>6*60*1000;
+  u.classList.toggle("stale",stale);
+  const dot=u.querySelector(".live-dot");if(dot)dot.classList.toggle("stale",stale);
+  document.querySelector(".tablewrap")?.classList.toggle("stale",stale);
+  if(stale&&!u.textContent.includes("stale"))u.innerHTML+=' · <b>stale</b>';},30000);
+/* Financial UI: light/dark theme via semantic tokens */
+(function(){const saved=localStorage.getItem("tl-theme");
+  if(saved)document.documentElement.dataset.theme=saved;
+  const b=$("themeBtn");if(!b)return;
+  const paint=()=>b.textContent=document.documentElement.dataset.theme==="light"?"☾ Dark":"☀ Light";
+  paint();b.onclick=()=>{const next=document.documentElement.dataset.theme==="light"?"dark":"light";
+    document.documentElement.dataset.theme=next;localStorage.setItem("tl-theme",next);paint();};})();

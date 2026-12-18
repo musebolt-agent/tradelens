@@ -126,3 +126,47 @@ footer{max-width:1440px;margin:0 auto;padding:26px 22px 40px;color:var(--mut);fo
 .sk-table td:first-child,.sk-table th:first-child{text-align:left;font-family:inherit}
 #skFetch{margin:2px 0 4px}
 @media(max-width:640px){.topbar{gap:14px;padding:10px 14px}.topbar nav{gap:11px;font-size:13.5px;flex-wrap:wrap}}
+
+/* ===== Financial UI Patterns (mdskills rgourley) applied 2026-12-18 =====
+   tabular-nums, semantic tokens, tick-flash, staleness, compact density,
+   sticky headers, non-color delta signal, light theme via CSS variables */
+:root{--positive:#16c784;--negative:#ea3943;--warning:#f0b90b;--info:#4c8dff;
+  --surface:var(--panel);--surface-elevated:var(--panel2);--text-primary:var(--tx);
+  --text-secondary:#c3cedb;--text-muted:var(--mut)}
+.up{color:var(--positive)}.dn{color:var(--negative)}
+td,.kpi b,.stat b,.zone b,.tape,.topstat,.coinprice b,.coinstats b,.sig div,.price,.out,.chip{
+  font-variant-numeric:tabular-nums lining-nums}
+.delta{display:inline-block;min-width:74px;text-align:right;font-variant-numeric:tabular-nums}
+.delta i{font-style:normal;font-size:9px;vertical-align:2px;margin-right:3px}
+/* compact density: 32-36px rows, tighter panels, smaller radii */
+td{padding:6px 12px}th{padding:8px 12px;position:sticky;top:0;z-index:2}
+.tablewrap{max-height:72vh;overflow:auto}
+tbody tr:nth-child(even){background:rgba(255,255,255,.014)}
+.panel{border-radius:10px;padding:16px;margin:14px 0}
+.stat,.kpi,.sig,.card{border-radius:8px}
+.stat{padding:11px 14px}.stat b{font-size:19px}
+.kpi{padding:9px 12px}.kpi b{font-size:16px}
+.hero{padding:24px 0 4px}
+/* tick flash on price update (CSS only, 400ms) */
+@keyframes flashUp{from{background:rgba(22,199,132,.22)}to{background:transparent}}
+@keyframes flashDn{from{background:rgba(234,57,67,.22)}to{background:transparent}}
+td.flash-up{animation:flashUp .45s ease-out}
+td.flash-dn{animation:flashDn .45s ease-out}
+/* staleness: dim data + amber timestamp when >6 min old */
+#updated.stale{color:var(--warning);font-weight:700}
+.tablewrap.stale tbody{opacity:.55}
+.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--positive);margin-right:6px}
+.live-dot.stale{background:var(--warning)}
+/* focus visibility for keyboard traders */
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--info);outline-offset:1px}
+tbody tr:focus-within{background:#151e2c}
+/* light theme (semantic tokens only) */
+[data-theme="light"]{--bg:#f4f6f9;--panel:#ffffff;--panel2:#eef1f6;--line:#dde3ec;--line2:#c3cdd9;
+  --tx:#131722;--mut:#5d6b7f;--positive:#0a8a5c;--negative:#d92d3a;--text-secondary:#3a4658}
+[data-theme="light"] body{background:var(--bg)}
+[data-theme="light"] .topbar{background:rgba(244,246,249,.94)}
+[data-theme="light"] .tape,[data-theme="light"] th,[data-theme="light"] .out{background:#e9edf3}
+[data-theme="light"] input,[data-theme="light"] select{background:#fff}
+[data-theme="light"] .hero p,[data-theme="light"] .why,[data-theme="light"] .card ul,[data-theme="light"] .faq p{color:var(--text-secondary)}
+[data-theme="light"] tbody tr:hover{background:#e6ecf5}
+#themeBtn{margin-left:14px;padding:5px 10px;font-size:13px}
