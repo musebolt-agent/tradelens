@@ -736,3 +736,43 @@ window.addEventListener("hashchange",route);
 load(false).then(()=>{checkAlerts();route();});
 calcAll();
 setInterval(()=>{load(true).then(checkAlerts);},5*60*1000);
+
+/* Futures context (OKX public API, no key). Binance fapi=451, Bybit=403 from
+   this network (verified 2026-12-18); OKX reflects Origin in CORS headers, so
+   browser fetch from pages.dev works. Hides itself without an OKX USDT swap.
+   OI/funding/long-short are OKX venue only — labeled as such in the UI. */
+async function fetchFuturesContext(symbol){
+  const base=symbol.toUpperCase(),inst=base+"-USDT-SWAP";
+  const get=u=>fetch(u).then(r=>r.ok?r.json():null).catch(()=>null);
+  const [fr,oi,ls]=await Promise.all([
+    get("https://www.okx.com/api/v5/public/funding-rate?instId="+inst),
+    get("https://www.okx.com/api/v5/public/open-interest?instType=SWAP&instId="+inst),
+    get("https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio?ccy="+base+"&period=1H")
+  ]);
+  const f=fr&&fr.data&&fr.data[0],o=oi&&oi.data&&oi.data[0];
+  if(!f&&!o)return null;
+  const funding=f?parseFloat(f.fundingRate)*100:null; // % per 8h
+  const nextFunding=f?+f.nextFundingTime:null;
+  const oiUsd=o?parseFloat(o.oiUsd):null;
+  const lsRatio=ls&&ls.data&&ls.data[0]?parseFloat(ls.data[0][1]):null;
+  let crowding="neutral positioning";
+  if(funding!=null&&funding>0.05)crowding="crowded long — longs pay heavily, squeeze-down risk";
+  else if(funding!=null&&funding>0.02)crowding="longs leaning in — funding above baseline";
+  else if(funding!=null&&funding<-0.05)crowding="crowded short — shorts pay heavily, squeeze-up risk";
+  else if(funding!=null&&funding<-0.02)crowding="shorts leaning in — negative funding";
+  return{funding,nextFunding,oiUsd,lsRatio,crowding};
+}
+async function renderFutures(symbol){
+  const box=document.getElementById("futuresBox"),panel=document.getElementById("futuresPanel");
+  if(!box||!panel)return;
+  panel.hidden=false;
+  box.innerHTML='<div class="kpi"><span>Futures context</span><b>Loading…</b></div>';
+  const x=await fetchFuturesContext(symbol);
+  if(!current||current._stock||current.symbol.toUpperCase()!==symbol.toUpperCase())return;
+  if(!x){box.innerHTML="";panel.hidden=true;return;}
+  const hrs=x.nextFunding?Math.max(0,(x.nextFunding-Date.now())/3.6e6):null;
+  box.innerHTML=
+    `<div class="kpi"><span>Funding rate (8h, OKX)</span><b class="${x.funding>=0?"up":"dn"}">${x.funding==null?"—":(x.funding>=0?"+":"")+x.funding.toFixed(4)+"%"}</b><i>${x.crowding}${hrs!=null?" · next in "+hrs.toFixed(1)+"h":""}</i></div>`+
+    `<div class="kpi"><span>Open interest (OKX)</span><b>${x.oiUsd==null?"—":fmtBig(x.oiUsd)}</b><i>USDT swap only — one venue, not market total</i></div>`+
+    (x.lsRatio!=null?`<div class="kpi"><span>Long/short accounts</span><b>${x.lsRatio.toFixed(2)}</b><i>${x.lsRatio>1.5?"most accounts long":x.lsRatio<0.67?"most accounts short":"balanced"} (OKX, 1H)</i></div>`:"");
+}
