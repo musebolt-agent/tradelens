@@ -367,6 +367,8 @@ async function openCoin(c){
     <div><span>Score</span><b>${c._score??"—"}/100</b></div>`;
   $("cStar").classList.toggle("on",watch.has(c.id));
   $("alertMsg").textContent="";
+  if(c._stock){$("futuresPanel").hidden=true;$("futuresBox").innerHTML="";}
+  else renderFutures(c.symbol);
   await loadCoinChart();
 }
 async function loadCoinChart(){

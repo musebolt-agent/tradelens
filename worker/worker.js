@@ -31,8 +31,14 @@ const SYM_RE = /^[A-Za-z0-9^.\-=]{1,15}$/;
 async function quote(symbols) {
   const list = symbols.split(",").map(s => s.trim()).filter(s => SYM_RE.test(s)).slice(0, 60);
   if (!list.length) return json({ error: "no valid symbols" }, 400, 0);
-  // Spark endpoint: one request, many symbols, 1mo daily closes.
-  const d = await yahoo(`/v8/finance/spark?symbols=${encodeURIComponent(list.join(","))}&range=1mo&interval=1d`);
+  // Spark endpoint: 1mo daily closes. Yahoo rejects >~20 symbols per call,
+  // so chunk into groups of 20 and fetch in parallel.
+  const chunks = [];
+  for (let i = 0; i < list.length; i += 20) chunks.push(list.slice(i, i + 20));
+  const parts = await Promise.all(chunks.map(c =>
+    yahoo(`/v8/finance/spark?symbols=${encodeURIComponent(c.join(","))}&range=1mo&interval=1d`)
+      .catch(() => ({}))));
+  const d = Object.assign({}, ...parts);
   const out = [];
   for (const sym of list) {
     const s = d[sym];
